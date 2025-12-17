@@ -14,8 +14,9 @@ import {
   X
 } from "lucide-react";
 import { SiInstagram } from "react-icons/si";
+import { apiRequest } from "@/lib/queryClient";
 
-type ProcessingStage = "idle" | "downloading" | "extracting" | "transcribing" | "complete" | "error";
+type ProcessingStage = "idle" | "processing" | "complete" | "error";
 
 interface ConverterToolProps {
   converterRef?: React.RefObject<HTMLDivElement>;
@@ -25,19 +26,9 @@ export function ConverterTool({ converterRef }: ConverterToolProps) {
   const [url, setUrl] = useState("");
   const [transcript, setTranscript] = useState("");
   const [stage, setStage] = useState<ProcessingStage>("idle");
-  const [progress, setProgress] = useState(0);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const stageMessages: Record<ProcessingStage, string> = {
-    idle: "",
-    downloading: "Downloading reel...",
-    extracting: "Extracting audio...",
-    transcribing: "Transcribing audio...",
-    complete: "Transcription complete!",
-    error: "Something went wrong"
-  };
 
   const validateInstagramUrl = (input: string): boolean => {
     const patterns = [
@@ -76,36 +67,24 @@ export function ConverterTool({ converterRef }: ConverterToolProps) {
     }
 
     setError("");
-    setStage("downloading");
-    setProgress(0);
+    setStage("processing");
 
-    // todo: remove mock functionality - simulated processing
-    const stages: ProcessingStage[] = ["downloading", "extracting", "transcribing"];
-    for (let i = 0; i < stages.length; i++) {
-      setStage(stages[i]);
-      for (let p = 0; p <= 100; p += 10) {
-        await new Promise(r => setTimeout(r, 100));
-        setProgress(Math.round((i * 100 + p) / 3));
+    try {
+      const response = await apiRequest("POST", "/api/transcribe", { url: url.trim() });
+      const data = await response.json();
+      
+      if (data.error) {
+        throw new Error(data.error);
       }
+      
+      setTranscript(data.transcript);
+      setStage("complete");
+    } catch (err) {
+      console.error("Transcription error:", err);
+      const message = err instanceof Error ? err.message : "Failed to transcribe reel. Please try again.";
+      setError(message);
+      setStage("error");
     }
-
-    // todo: remove mock functionality - sample transcript
-    setTranscript(`Hey everyone! Welcome back to my channel. Today I'm going to share with you five productivity tips that have completely changed my life.
-
-First tip: Start your morning with intention. Don't just scroll through your phone the moment you wake up. Instead, take a few minutes to set your goals for the day.
-
-Second tip: Use the two-minute rule. If something takes less than two minutes, do it right now. Don't add it to your to-do list.
-
-Third tip: Time blocking is your best friend. Schedule specific blocks of time for different tasks throughout your day.
-
-Fourth tip: Learn to say no. Your time is valuable, and you can't do everything.
-
-Fifth and final tip: Review your day before bed. What went well? What could be improved? This reflection helps you grow.
-
-That's it for today! If you found this helpful, make sure to like, follow, and share with someone who needs to hear this. See you in the next one!`);
-
-    setStage("complete");
-    setProgress(100);
   };
 
   const handleCopy = async () => {
@@ -116,24 +95,23 @@ That's it for today! If you found this helpful, make sure to like, follow, and s
 
   const handleDownload = () => {
     const blob = new Blob([transcript], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
+    const downloadUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url;
+    a.href = downloadUrl;
     a.download = "transcript.txt";
     a.click();
-    URL.revokeObjectURL(url);
+    URL.revokeObjectURL(downloadUrl);
   };
 
   const handleReset = () => {
     setUrl("");
     setTranscript("");
     setStage("idle");
-    setProgress(0);
     setError("");
     inputRef.current?.focus();
   };
 
-  const isProcessing = ["downloading", "extracting", "transcribing"].includes(stage);
+  const isProcessing = stage === "processing";
   const showOutput = stage === "complete" && transcript;
 
   return (
@@ -204,7 +182,7 @@ That's it for today! If you found this helpful, make sure to like, follow, and s
                   {isProcessing ? (
                     <>
                       <Loader2 className="h-5 w-5 animate-spin" />
-                      {stageMessages[stage]}
+                      Processing... This may take a minute
                     </>
                   ) : (
                     <>
@@ -216,9 +194,9 @@ That's it for today! If you found this helpful, make sure to like, follow, and s
 
                 {isProcessing && (
                   <div className="space-y-2">
-                    <Progress value={progress} className="h-2" />
+                    <Progress value={undefined} className="h-2" />
                     <p className="text-sm text-center text-muted-foreground">
-                      {stageMessages[stage]} ({progress}%)
+                      Downloading, extracting audio, and transcribing...
                     </p>
                   </div>
                 )}

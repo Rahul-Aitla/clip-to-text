@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { HeroSection } from "@/components/HeroSection";
-import { ConverterTool } from "@/components/ConverterTool";
+import ConverterTool from "@/components/ConverterTool";
 import { FeaturesSection } from "@/components/FeaturesSection";
 import { HowItWorksSection } from "@/components/HowItWorksSection";
 import { Footer } from "@/components/Footer";
